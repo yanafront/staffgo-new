@@ -4,12 +4,13 @@
 Источник — тот же публичный API, что у blog.js. Запуск после публикации статей:
   python3 tools/prerender_blog.py            # из API
   python3 tools/prerender_blog.py --json f   # из файла {"articles":[...]} (тест)
-Страницы и блок <!--blog-static--> в blog/index.html перегенерируются целиком.
+Страницы, карточки в blog/index.html, блок «Статьи» на главной и sitemap перегенерируются целиком.
+Если API вдруг вернул 0 статей, а страницы уже есть, — ничего не меняем (осознанно: --allow-empty).
 """
 import argparse, html, json, re, shutil, urllib.request
 from pathlib import Path
 
-API = 'https://test.platform.alcan.by/api/public/staffgo'
+API = 'https://platform.alcan.by/api/public/staffgo'
 SITE = 'https://staffgo.by'
 DIST = Path(__file__).resolve().parent.parent / 'dist'
 MARK = ('<!--blog-static-->', '<!--/blog-static-->')
@@ -26,7 +27,7 @@ def get(path, **q):
 def fetch():
     out, page = [], 1
     while True:
-        d = get('/articles', page=page, limit=50)
+        d = get('/articles', page=page, limit=50, sort='publishedAt', order='desc')
         out += [get('/articles/' + urllib.request.quote(a['slug'])) for a in d.get('data', [])]
         if not d.get('meta', {}).get('hasNextPage'):
             return out
@@ -112,6 +113,7 @@ def page(tpl, a):
             + f'<div class="article__content">{nodes((a.get("content") or {}).get("content"))}</div></article>')
     s = re.sub(r'<title>.*?</title>', f'<title>{e(title)}</title>', tpl, count=1)
     s = re.sub(r'<meta name="description" content="[^"]*">', f'<meta name="description" content="{e(desc)}">', s, count=1)
+    s = s.replace('content="noindex,follow"', 'content="index,follow"', 1)
     s = s.replace('</head>', head + '</head>', 1)
     s = re.sub(r'<p class="blog-state" data-article-state>.*?</article>', lambda _: body, s, count=1, flags=re.S)
     # страница на уровень глубже article.html
@@ -120,14 +122,34 @@ def page(tpl, a):
     return s.replace('href="../"', 'href="../../"')
 
 
+def card(a, base):
+    cover = a.get('coverImage') or {}
+    media = f'<div class="blog-card__media">{img(cover, "(min-width: 900px) 25vw, 100vw")}</div>' if cover.get('url') else ''
+    meta = ' · '.join(x for x in [(a.get('category') or {}).get('name'), date(a.get('publishedAt')),
+                                  f'{a["readingTime"]} мин' if a.get('readingTime') else ''] if x)
+    return (f'<article class="blog-card" data-slug="{a["slug"]}"><a class="blog-card__link" href="{base}{a["slug"]}/">{media}'
+            f'<div class="blog-card__body"><div class="blog-card__meta">{e(meta)}</div><h3>{e(a["title"])}</h3>'
+            f'<p>{e(a.get("excerpt") or "Откройте статью, чтобы узнать подробности.")}</p></div></a></article>')
+
+
+def put(path, block):
+    s = path.read_text()
+    assert s.count(MARK[0]) == 1, f'нет маркера {MARK[0]} в {path}'
+    path.write_text(re.sub(re.escape(MARK[0]) + '.*?' + re.escape(MARK[1]), lambda _: MARK[0] + block + MARK[1], s, flags=re.S))
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--json')
-    arts = json.load(open(ap.parse_args().json))['articles'] if ap.parse_args().json else fetch()
+    ap.add_argument('--allow-empty', action='store_true')
+    args = ap.parse_args()
+    arts = json.load(open(args.json))['articles'] if args.json else fetch()
     arts = [a for a in arts if SLUG.match(a.get('slug') or '') and a.get('title') and not a.get('redirectTo')]
     blog = DIST / 'blog'
     tpl = (blog / 'article.html').read_text()
     keep = {a['slug'] for a in arts}
+    if not arts and not args.allow_empty and any(blog.glob('*/.prerendered')):
+        raise SystemExit('API вернул 0 статей, а страницы есть — ничего не меняю (--allow-empty, если так и надо)')
     for d in blog.iterdir():
         if d.is_dir() and (d / '.prerendered').exists() and d.name not in keep:
             shutil.rmtree(d)
@@ -136,25 +158,17 @@ def main():
         d.mkdir(exist_ok=True)
         (d / 'index.html').write_text(page(tpl, a))
         (d / '.prerendered').write_text('')
-    # статичный список ссылок в архиве — для роботов без JS
-    idx = (blog / 'index.html').read_text()
-    links = ''.join(f'<li><a href="{a["slug"]}/">{e(a["title"])}</a></li>' for a in arts)
-    block = f'{MARK[0]}<nav class="blog-static" aria-label="Все статьи"><ul>{links}</ul></nav>{MARK[1]}' if arts else f'{MARK[0]}{MARK[1]}'
-    if MARK[0] in idx:
-        idx = re.sub(re.escape(MARK[0]) + '.*?' + re.escape(MARK[1]), lambda _: block, idx, flags=re.S)
-    else:
-        idx = idx.replace('</main>', block + '</main>', 1)
-    (blog / 'index.html').write_text(idx)
+    # готовые карточки — для роботов без JS
+    put(blog / 'index.html', ''.join(card(a, '') for a in arts))
+    home = ''.join(card(a, 'blog/') for a in arts[:3])
+    put(DIST / 'index.html', f'<section class="section" id="articles"><div class="wrap"><span class="eyebrow">Статьи</span>'
+        f'<h2>Полезное о найме и работе</h2><div class="blog-grid">{home}</div>'
+        f'<p class="blog-all"><a href="blog/">Все статьи →</a></p></div></section>' if arts else '')
     # sitemap: блок статей между маркерами
-    sm = (DIST / 'sitemap.xml').read_text()
     urls = ''.join(f'<url><loc>{SITE}/blog/{a["slug"]}/</loc>'
                    + (f'<lastmod>{(a.get("updatedAt") or a.get("publishedAt"))[:10]}</lastmod>' if (a.get("updatedAt") or a.get("publishedAt")) else '')
                    + '</url>' for a in arts)
-    if MARK[0] in sm:
-        sm = re.sub(re.escape(MARK[0]) + '.*?' + re.escape(MARK[1]), lambda _: MARK[0] + urls + MARK[1], sm, flags=re.S)
-    else:
-        sm = sm.replace('</urlset>', MARK[0] + urls + MARK[1] + '\n</urlset>', 1)
-    (DIST / 'sitemap.xml').write_text(sm)
+    put(DIST / 'sitemap.xml', urls)
     print(f'prerendered {len(arts)} articles')
 
 

@@ -23,7 +23,7 @@
 ## Ссылки
 - Главная: https://staffgo.by/
 - Статьи: https://staffgo.by/blog/
-- Кабинет: https://platform.alcan.by/
+- Кабинет работодателя (вход): https://platform.alcan.by/auth/login
 
 ## Контакты
 - Телефон: +375 (29) 20-555-02

@@ -1,8 +1,7 @@
 (() => {
   'use strict';
 
-  // The test API is intentional until the production endpoint is enabled.
-  const API_BASE = window.STAFFGO_BLOG_API || 'https://test.platform.alcan.by/api/public/staffgo';
+  const API_BASE = window.STAFFGO_BLOG_API || 'https://platform.alcan.by/api/public/staffgo';
   const $ = (selector, root = document) => root.querySelector(selector);
   const escapeHtml = (value = '') => String(value).replace(/[&<>'"]/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;', '"': '&quot;' })[char]);
   const formatDate = (value) => value ? new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' }).format(new Date(value)) : '';
@@ -101,7 +100,11 @@
         const { data, meta } = await request('/articles', { page, limit: 12, sort: 'publishedAt', order: 'desc' });
         if (!data?.length && page === 1) state.textContent = 'Пока нет опубликованных статей.';
         else {
-          grid.append(...data.map(card));
+          // статичные карточки уже в HTML (tools/prerender_blog.py) — добавляем только новые, свежие наверх
+          const ready = new Set([...grid.querySelectorAll('[data-slug]')].map((item) => item.dataset.slug));
+          const fresh = data.filter((article) => !ready.has(article.slug)).map(card);
+          if (page === 1) grid.prepend(...fresh);
+          else grid.append(...fresh);
           state.hidden = true;
         }
         hasNextPage = Boolean(meta?.hasNextPage);
@@ -114,6 +117,8 @@
         loading = false;
       }
     };
+    await load();
+    if (!hasNextPage) return;
     if ('IntersectionObserver' in window) new IntersectionObserver((entries) => entries.some((entry) => entry.isIntersecting) && load(), { rootMargin: '500px 0px' }).observe(sentinel);
     else load();
   }
@@ -162,6 +167,10 @@
     const slug = new URLSearchParams(location.search).get('slug');
     const state = $('[data-article-state]');
     if (!slug) { state.textContent = 'Статья не найдена.'; return; }
+    try {
+      const page = await fetch(`${encodeURIComponent(slug)}/`, { method: 'HEAD' });
+      if (page.ok) { location.replace(`${encodeURIComponent(slug)}/`); return; }
+    } catch (_) { /* готовой страницы ещё нет — показываем из API */ }
     try {
       const article = await request(`/articles/${encodeURIComponent(slug)}`);
       if (article.redirectTo) { location.replace(articleUrl(article.redirectTo)); return; }
