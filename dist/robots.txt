@@ -1,3 +1,9 @@
 User-agent: *
 Allow: /
+
+# Яндекс: не индексировать дубли страниц с UTM-метками
+User-agent: Yandex
+Allow: /
+Clean-param: utm_source&utm_medium&utm_campaign&utm_content&utm_term&yclid&gclid
+
 Sitemap: https://staffgo.by/sitemap.xml
