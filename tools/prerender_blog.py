@@ -10,7 +10,9 @@ from pathlib import Path
 
 SITE = 'https://staffgo.by'
 DIST = Path(__file__).resolve().parent.parent / 'dist'
+PER_PAGE = 10   # статей на странице списка
 MARK = ('<!--blog-static-->', '<!--/blog-static-->')
+PAGER = ('<!--blog-pager-->', '<!--/blog-pager-->')
 SLUG = re.compile(r'^[a-z0-9][a-z0-9-]{0,120}$')
 e = lambda v: html.escape(str(v or ''), quote=True)
 
@@ -113,10 +115,39 @@ def card(a, base):
             f'<p>{e(a.get("excerpt") or "Откройте статью, чтобы узнать подробности.")}</p></div></a></article>')
 
 
-def put(path, block):
+def put(path, block, mark=MARK):
     s = path.read_text()
-    assert s.count(MARK[0]) == 1, f'нет маркера {MARK[0]} в {path}'
-    path.write_text(re.sub(re.escape(MARK[0]) + '.*?' + re.escape(MARK[1]), lambda _: MARK[0] + block + MARK[1], s, flags=re.S))
+    assert s.count(mark[0]) == 1, f'нет маркера {mark[0]} в {path}'
+    path.write_text(re.sub(re.escape(mark[0]) + '.*?' + re.escape(mark[1]), lambda _: mark[0] + block + mark[1], s, flags=re.S))
+
+
+def pager(n, total):
+    if total < 2:
+        return ''
+    to = lambda i: './' if i == 1 else f'page/{i}/'
+    out = [f'<a href="{to(n - 1)}" rel="prev">Назад</a>'] if n > 1 else []
+    out += [f'<span aria-current="page">{i}</span>' if i == n else f'<a href="{to(i)}" aria-label="Страница {i}">{i}</a>' for i in range(1, total + 1)]
+    out += [f'<a href="{to(n + 1)}" rel="next">Вперёд</a>'] if n < total else []
+    return '<nav class="blog-pager" aria-label="Страницы списка статей">' + ''.join(out) + '</nav>'
+
+
+def lists(blog, arts):
+    """/blog/ и /blog/page/N/ готовыми страницами, без скриптов."""
+    total = max(1, -(-len(arts) // PER_PAGE))
+    first = blog / 'index.html'
+    for n in range(total, 0, -1):
+        put(first, ''.join(card(a, '') for a in arts[(n - 1) * PER_PAGE:n * PER_PAGE]))
+        put(first, pager(n, total), PAGER)
+        if n == 1:
+            break
+        s = first.read_text().replace('<title>Статьи StaffGo |', f'<title>Статьи StaffGo, страница {n} |', 1)
+        s = s.replace(f'href="{SITE}/blog/"', f'href="{SITE}/blog/page/{n}/"', 1)
+        s = re.sub(r'(<meta name="description" content="[^"]*)"', rf'\1 Страница {n}."', s, count=1)
+        s = re.sub(r'(href|src)="(?!https?:|/|#|mailto:|tel:)(?:\./)?([^"]*)"', r'\1="../../\2"', s)
+        d = blog / 'page' / str(n)
+        d.mkdir(parents=True)
+        (d / 'index.html').write_text(s)
+        (blog / 'page/.prerendered').write_text('')
 
 
 def main():
@@ -129,6 +160,7 @@ def main():
     blog = DIST / 'blog'
     tpl = (blog / 'article.html').read_text()
     keep = {a['slug'] for a in arts}
+    assert 'page' not in keep, 'адрес page занят страницами списка'
     if not arts and not args.allow_empty and any(blog.glob('*/.prerendered')):
         raise SystemExit('в JSON 0 статей, а страницы есть — ничего не меняю (--allow-empty, если так и надо)')
     for d in blog.iterdir():
@@ -140,7 +172,7 @@ def main():
         (d / 'index.html').write_text(page(tpl, a))
         (d / '.prerendered').write_text('')
     # готовые карточки — для роботов без JS
-    put(blog / 'index.html', ''.join(card(a, '') for a in arts))
+    lists(blog, arts)
     home = ''.join(card(a, 'blog/') for a in arts[:3])
     put(DIST / 'index.html', f'<section class="section" id="articles"><div class="wrap"><span class="eyebrow">Статьи</span>'
         f'<h2>Полезное о найме и работе</h2><div class="blog-grid">{home}</div>'
