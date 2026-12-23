@@ -1,7 +1,10 @@
 // Счётчики загружаются ТОЛЬКО после согласия (23.12): статистика (Яндекс Метрика, Google Analytics) и реклама (Google Ads) отдельно.
+// Google: вписать свои номера StaffGo в GA (G-…) и ADS (AW-…). Пока пусто — Google не загружается и в окне не упоминается.
 // Выбор хранится в localStorage; изменить — кнопка «Настройки cookie» в подвале. Работает только на staffgo.by.
 (() => {
-  const YM = [114877620, 115353918], GA = 'G-3TSPMRLRNF', ADS = 'AW-18122602947', KEY = 'sg_consent';
+  const YM = 115353918, GA = '', ADS = '';
+  // новый сервис = новый ключ: согласие спросим заново
+  const KEY = `sg_consent${GA && '_ga'}${ADS && '_ads'}`;
   const live = /(^|\.)staffgo\.by$/.test(location.hostname);
   const read = () => { try { const v = JSON.parse(localStorage.getItem(KEY)); return v && typeof v === 'object' ? v : null; } catch (_) { return null; } };
   const save = (v) => { try { localStorage.setItem(KEY, JSON.stringify(v)); } catch (_) {} };
@@ -11,11 +14,12 @@
   function loadMetrika() {
     window.ym = window.ym || function () { (window.ym.a = window.ym.a || []).push(arguments); };
     window.ym.l = Date.now();
-    script(`https://mc.yandex.ru/metrika/tag.js?id=${YM[0]}`);
-    // без ssr:true — с ним второй счётчик на странице не отправляет визиты
-    YM.forEach((id) => window.ym(id, 'init', { webvisor: true, clickmap: true, referrer: document.referrer, url: location.href, accurateTrackBounce: true, trackLinks: true }));
+    script(`https://mc.yandex.ru/metrika/tag.js?id=${YM}`);
+    window.ym(YM, 'init', { webvisor: true, clickmap: true, referrer: document.referrer, url: location.href, accurateTrackBounce: true, trackLinks: true });
   }
   function loadGoogle(v) {
+    v = { stat: v.stat && GA, ads: v.ads && ADS };
+    if (!v.stat && !v.ads) return;
     const first = !window.gtag, ad = v.ads ? 'granted' : 'denied';
     window.dataLayer = window.dataLayer || [];
     window.gtag = window.gtag || function () { window.dataLayer.push(arguments); };
@@ -59,9 +63,9 @@
 
   const box = document.createElement('section');
   box.className = 'ck'; box.hidden = true; box.setAttribute('aria-label', 'Настройки cookie');
-  box.innerHTML = `<p>Мы хотим использовать cookie для статистики и рекламы. Данные о посещении получат Яндекс и Google, в том числе за пределами Беларуси. Без вашего согласия ничего не включаем. <a href="https://alcan.by/persodannye" target="_blank" rel="noopener noreferrer">Подробнее</a></p>
-<div class="ck-set" hidden><label><input type="checkbox" checked disabled><span><b>Необходимые</b>Работа сайта и запоминание вашего выбора</span></label><label><input type="checkbox" name="stat"><span><b>Статистика</b>Яндекс Метрика (с записью действий на странице) и Google Analytics</span></label><label><input type="checkbox" name="ads"><span><b>Реклама</b>Google Ads: оценка и показ рекламы</span></label></div>
-<div class="ck-row"><button type="button" data-v="no">Отклонить</button><button type="button" data-v="save" hidden>Сохранить выбор</button><button type="button" class="ck-main" data-v="all">Принять все</button></div><button type="button" class="ck-more" data-v="more">Настроить</button>`;
+  box.innerHTML = `<p>Мы хотим использовать cookie для статистики${ADS && ' и рекламы'}. Данные о посещении ${GA || ADS ? 'получат Яндекс и Google' : 'получит Яндекс'}, в том числе за пределами Беларуси. Без вашего согласия ничего не включаем. <a href="https://alcan.by/persodannye" target="_blank" rel="noopener noreferrer">Подробнее</a></p>
+<div class="ck-set" hidden><label><input type="checkbox" checked disabled><span><b>Необходимые</b>Работа сайта и запоминание вашего выбора</span></label><label><input type="checkbox" name="stat"><span><b>Статистика</b>Яндекс Метрика (с записью действий на странице)${GA && ' и Google Analytics'}</span></label><label${ADS ? '' : ' hidden'}><input type="checkbox" name="ads"><span><b>Реклама</b>Google Ads: оценка и показ рекламы</span></label></div>
+<div class="ck-row"><button type="button" data-v="no">Отклонить</button><button type="button" data-v="save" hidden>Сохранить выбор</button><button type="button" class="ck-main" data-v="all">${ADS ? 'Принять все' : 'Принять'}</button></div><button type="button" class="ck-more" data-v="more"${ADS ? '' : ' hidden'}>Настроить</button>`;
   document.body.append(box);
   const $ = (s) => box.querySelector(s);
   function settings() {
@@ -74,7 +78,7 @@
     const b = e.target.closest('button')?.dataset.v;
     if (!b) return;
     if (b === 'more') { settings(); return; }
-    const v = b === 'all' ? { stat: true, ads: true } : b === 'save' ? { stat: $('[name=stat]').checked, ads: $('[name=ads]').checked } : { stat: false, ads: false };
+    const v = b === 'all' ? { stat: true, ads: !!ADS } : b === 'save' ? { stat: $('[name=stat]').checked, ads: $('[name=ads]').checked } : { stat: false, ads: false };
     save(v); box.hidden = true; apply(v);
   });
   document.querySelectorAll('[data-cookie-settings]').forEach((b) => b.addEventListener('click', settings));
