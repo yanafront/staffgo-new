@@ -1,37 +1,18 @@
 #!/usr/bin/env python3
-"""Пререндер блога: статические страницы dist/blog/<slug>/index.html + sitemap.
+"""Готовые страницы статей: dist/blog/<slug>/index.html, список, блок на главной, sitemap.
 
-Источник — тот же публичный API, что у blog.js. Запуск после публикации статей:
-  python3 tools/prerender_blog.py            # из API
-  python3 tools/prerender_blog.py --json f   # из файла {"articles":[...]} (тест)
-Страницы, карточки в blog/index.html, блок «Статьи» на главной и sitemap перегенерируются целиком.
-Если API вдруг вернул 0 статей, а страницы уже есть, — ничего не меняем (осознанно: --allow-empty).
+Источник — JSON {"articles":[...]}, его готовит редакция StaffGo BY (публикует только одобренные статьи):
+  python3 tools/prerender_blog.py --json articles.json
+Всё перегенерируется целиком: чего нет в JSON, того не будет на сайте (пустой список: только с --allow-empty).
 """
-import argparse, html, json, re, shutil, urllib.request
+import argparse, html, json, re, shutil
 from pathlib import Path
 
-API = 'https://platform.alcan.by/api/public/staffgo'
 SITE = 'https://staffgo.by'
 DIST = Path(__file__).resolve().parent.parent / 'dist'
 MARK = ('<!--blog-static-->', '<!--/blog-static-->')
 SLUG = re.compile(r'^[a-z0-9][a-z0-9-]{0,120}$')
 e = lambda v: html.escape(str(v or ''), quote=True)
-
-
-def get(path, **q):
-    url = API + path + ('?' + '&'.join(f'{k}={v}' for k, v in q.items()) if q else '')
-    with urllib.request.urlopen(urllib.request.Request(url, headers={'Accept': 'application/json'}), timeout=20) as r:
-        return json.load(r)
-
-
-def fetch():
-    out, page = [], 1
-    while True:
-        d = get('/articles', page=page, limit=50, sort='publishedAt', order='desc')
-        out += [get('/articles/' + urllib.request.quote(a['slug'])) for a in d.get('data', [])]
-        if not d.get('meta', {}).get('hasNextPage'):
-            return out
-        page += 1
 
 
 def inline(n):
@@ -140,16 +121,16 @@ def put(path, block):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument('--json')
+    ap.add_argument('--json', required=True)
     ap.add_argument('--allow-empty', action='store_true')
     args = ap.parse_args()
-    arts = json.load(open(args.json))['articles'] if args.json else fetch()
+    arts = json.load(open(args.json))['articles']
     arts = [a for a in arts if SLUG.match(a.get('slug') or '') and a.get('title') and not a.get('redirectTo')]
     blog = DIST / 'blog'
     tpl = (blog / 'article.html').read_text()
     keep = {a['slug'] for a in arts}
     if not arts and not args.allow_empty and any(blog.glob('*/.prerendered')):
-        raise SystemExit('API вернул 0 статей, а страницы есть — ничего не меняю (--allow-empty, если так и надо)')
+        raise SystemExit('в JSON 0 статей, а страницы есть — ничего не меняю (--allow-empty, если так и надо)')
     for d in blog.iterdir():
         if d.is_dir() and (d / '.prerendered').exists() and d.name not in keep:
             shutil.rmtree(d)
