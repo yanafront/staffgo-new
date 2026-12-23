@@ -73,7 +73,7 @@
       }).catch(() => add('note', esc(T.err)));
     });
   }
-  function open() { document.documentElement.classList.add('sc-open'); box.hidden = false; fab.hidden = true; start(); setTimeout(() => input.focus(), 30); if (window.ym) try { window.ym(114877620, 'reachGoal', 'mila_chat_open'); } catch (_) {} }
+  function open() { document.documentElement.classList.add('sc-open'); box.hidden = false; fab.hidden = true; start(); setTimeout(() => input.focus(), 30); if (window.sgGoal) window.sgGoal('mila_chat_open'); }
   function close() { document.documentElement.classList.remove('sc-open'); box.hidden = true; fab.hidden = false; }
   // колесо и свайп над чатом прокручивают только чат, не страницу
   box.addEventListener('wheel', (e) => { e.preventDefault(); log.scrollTop += e.deltaY; }, { passive: false });

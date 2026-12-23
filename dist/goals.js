@@ -1,7 +1,8 @@
 // Цели Метрики на ключевые действия (20.12): вход в кабинет, вакансии, «Заказать звонок», отправка заявки на звонок.
 // Телефон, почту и мессенджеры Метрика считает сама (автоцели).
 (() => {
-  const goal = (g) => { if (window.ym) try { window.ym(114877620, 'reachGoal', g); } catch (_) {} };
+  const goal = (g) => { if (window.ym) [114877620, 115353918].forEach((id) => { try { window.ym(id, 'reachGoal', g); } catch (_) {} }); };
+  window.sgGoal = goal;
 
   // Рекламная метка живёт до конца визита и уходит вместе с человеком в кабинет (23.12).
   const KEYS = ['utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term', 'yclid', 'gclid', 'fbclid'];

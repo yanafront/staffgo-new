@@ -63,7 +63,7 @@
       if (!r.ok || !j.ok) throw new Error(r.status === 429 ? 'Слишком много заявок. Попробуйте через минуту.' : (j.message || ''));
       modal.classList.add('is-success');
       setStatus('');
-      if (window.ym) try { window.ym(114877620, 'reachGoal', 'demo_tour_lead'); } catch (_) {}
+      if (window.sgGoal) window.sgGoal('demo_tour_lead');
     } catch (err) {
       setStatus(err.message || 'Не удалось отправить заявку. Попробуйте позже или позвоните +375 (29) 20-555-02.', 'error');
       submit.disabled = false;
