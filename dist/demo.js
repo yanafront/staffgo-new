@@ -15,8 +15,9 @@
   };
   const utm = () => {
     const p = new URLSearchParams(location.search), o = {};
-    ['utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term'].forEach((k) => { if (p.get(k)) o[k] = p.get(k).slice(0, 100); });
-    return o;
+    ['utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term', 'yclid', 'gclid', 'fbclid'].forEach((k) => { if (p.get(k)) o[k] = p.get(k).slice(0, 100); });
+    if (Object.keys(o).length) return o;
+    try { return JSON.parse(sessionStorage.getItem('sg_ad')) || {}; } catch (_) { return {}; }
   };
 
   document.querySelectorAll('[data-open-demo]').forEach((b) => b.addEventListener('click', () => {
