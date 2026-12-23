@@ -98,7 +98,10 @@
       state.textContent = 'Загружаем статьи…';
       try {
         const { data, meta } = await request('/articles', { page, limit: 12, sort: 'publishedAt', order: 'desc' });
-        if (!data?.length && page === 1) state.textContent = 'Пока нет опубликованных статей.';
+        if (!data?.length && page === 1) {
+          state.hidden = Boolean(grid.querySelector('[data-slug]')); // готовые статьи уже на странице
+          state.textContent = 'Пока нет опубликованных статей.';
+        }
         else {
           // статичные карточки уже в HTML (tools/prerender_blog.py) — добавляем только новые, свежие наверх
           const ready = new Set([...grid.querySelectorAll('[data-slug]')].map((item) => item.dataset.slug));
@@ -111,6 +114,7 @@
         page += 1;
         if (!hasNextPage) sentinel.hidden = true;
       } catch (_) {
+        state.hidden = Boolean(grid.querySelector('[data-slug]'));
         state.textContent = 'Не удалось загрузить статьи. Попробуйте обновить страницу.';
         sentinel.hidden = true;
       } finally {
