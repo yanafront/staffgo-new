@@ -73,7 +73,7 @@ def date(v):
 def page(tpl, a):
     url = f'{SITE}/blog/{a["slug"]}/'
     seo = a.get('seo') or {}
-    title = seo.get('title') or f'{a["title"]} — StaffGo'
+    title = seo.get('title') or f'{a["title"]} | StaffGo'
     desc = seo.get('description') or a.get('excerpt') or 'Статьи StaffGo о работе и поиске персонала в Беларуси.'
     cover = a.get('coverImage') or {}
     ld = {'@context': 'https://schema.org', '@type': 'Article', 'headline': a['title'], 'description': desc,
