@@ -2,7 +2,7 @@
 // Google: вписать свои номера StaffGo в GA (G-…) и ADS (AW-…). Пока пусто — Google не загружается и в окне не упоминается.
 // Выбор хранится в localStorage; изменить — кнопка «Настройки cookie» в подвале. Работает только на staffgo.by.
 (() => {
-  const YM = 115353918, GA = '', ADS = '';
+  const YM = 115353918, GA = 'G-MFVW5J0JD8', ADS = '';
   // новый сервис = новый ключ: согласие спросим заново
   const KEY = `sg_consent${GA && '_ga'}${ADS && '_ads'}`;
   const live = /(^|\.)staffgo\.by$/.test(location.hostname);
